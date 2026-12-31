@@ -7,13 +7,17 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { SocialLogin } from '@capgo/capacitor-social-login';
 import {
   browserLocalPersistence,
   browserSessionPersistence,
   createUserWithEmailAndPassword,
+  GoogleAuthProvider,
   onAuthStateChanged,
   sendPasswordResetEmail,
   setPersistence,
+  signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -38,6 +42,7 @@ import {
   getTodayISO,
   sanitizeCode,
 } from '../constants/assets';
+import firebaseConfig from '../../firebase-applet-config.json';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
 import {
   VALIDATION,
@@ -375,29 +380,73 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   };
 
   const signInWithGoogle = useCallback(async (): Promise<{ ok: boolean; message?: string }> => {
-    const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
-    const isEmbeddedAndroid =
-      Boolean(cap?.isNativePlatform?.()) ||
-      (typeof navigator !== 'undefined' && /; wv\)/i.test(navigator.userAgent));
-
-    if (isEmbeddedAndroid) {
-      const msg =
-        'Android অ্যাপে Google পপআপ লগইন কাজ করে না। উপরের ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করুন (অথবা Chrome ব্রাউজারে ওয়েব লিংক ব্যবহার করুন)।';
-      pushToast(msg, 'info');
-      return { ok: false, message: msg };
-    }
-
     setAuthLoading(true);
     try {
+      if (Capacitor.isNativePlatform()) {
+        const w = window as unknown as { __nativeGoogleInit?: boolean };
+        if (!w.__nativeGoogleInit) {
+          await SocialLogin.initialize({
+            google: {
+              webClientId: firebaseConfig.oAuthClientId,
+              mode: 'online',
+              skipAuthOnlyAuthorizationAfterSignIn: true,
+            },
+          });
+          w.__nativeGoogleInit = true;
+        }
+
+        const loginRes = await SocialLogin.login({
+          provider: 'google',
+          options: {
+            scopes: ['email', 'profile'],
+            style: 'standard',
+          },
+        });
+
+        if (loginRes.result.responseType !== 'online' || !loginRes.result.idToken) {
+          const msg = 'Google থেকে আইডি টোকেন পাওয়া যায়নি। আবার চেষ্টা করুন।';
+          pushToast(msg, 'error');
+          return { ok: false, message: msg };
+        }
+
+        const credential = GoogleAuthProvider.credential(loginRes.result.idToken);
+        await signInWithCredential(auth, credential);
+        pushToast('সফলভাবে লগইন হয়েছে');
+        return { ok: true };
+      }
+
       await signInWithPopup(auth, googleProvider);
       pushToast('সফলভাবে লগইন হয়েছে');
       return { ok: true };
     } catch (error) {
-      const code = (error as { code?: string })?.code ?? '';
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      const errObj = error as { code?: string; message?: string };
+      const code = String(errObj?.code ?? '');
+      const rawMsg = String(errObj?.message ?? '');
+
+      if (
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request' ||
+        code === 'USER_CANCELLED' ||
+        /cancel/i.test(rawMsg)
+      ) {
         return { ok: false };
       }
-      const msg = mapAuthError(error);
+
+      if (
+        /\b10\b|DEVELOPER_ERROR|No credential|reauth|SHA|misconfigured|28444/i.test(rawMsg) ||
+        code === '10'
+      ) {
+        const msg =
+          'Android Google লগইনের জন্য Firebase Console-এ com.tupirhisab.app ও GitHub Actions-এর SHA-1 fingerprint যোগ করতে হবে।';
+        pushToast(msg, 'error');
+        return { ok: false, message: msg };
+      }
+
+      const msg = code.startsWith('auth/')
+        ? mapAuthError(error)
+        : rawMsg
+          ? `Google লগইন করা যায়নি (${rawMsg.slice(0, 90)})।`
+          : 'Google লগইন করা যায়নি। আবার চেষ্টা করুন।';
       pushToast(msg, 'error');
       return { ok: false, message: msg };
     } finally {
@@ -468,6 +517,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const signOutUser = useCallback(async () => {
     try {
+      if (Capacitor.isNativePlatform()) {
+        await SocialLogin.logout({ provider: 'google' }).catch(() => {});
+      }
       await signOut(auth);
       pushToast('লগআউট হয়েছে', 'info');
     } catch {

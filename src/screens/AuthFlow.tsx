@@ -426,17 +426,6 @@ export function AuthFlow() {
             <span>Google দিয়ে লগইন</span>
           </button>
 
-          {typeof window !== 'undefined' &&
-            Boolean(
-              (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor
-                ?.isNativePlatform?.() || /; wv\)/i.test(navigator.userAgent),
-            ) && (
-              <p className="auth-subtle-text text-center font-label text-[12px] leading-snug max-w-xs -mt-2">
-                Android অ্যাপে সরাসরি লগইন করতে উপরের <strong>ইমেইল ও পাসওয়ার্ড</strong> ব্যবহার
-                করুন।
-              </p>
-            )}
-
           <button
             type="button"
             onClick={() => {
