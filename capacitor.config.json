@@ -9,5 +9,15 @@
   "android": {
     "allowMixedContent": false,
     "backgroundColor": "#EDF3FC"
+  },
+  "plugins": {
+    "SocialLogin": {
+      "providers": {
+        "google": true,
+        "facebook": false,
+        "apple": false,
+        "twitter": false
+      }
+    }
   }
 }

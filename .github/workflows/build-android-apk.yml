@@ -55,19 +55,6 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
-          python3 - <<'PY'
-          from pathlib import Path
-          props_file = Path("android/gradle.properties")
-          text = props_file.read_text(encoding="utf-8") if props_file.exists() else ""
-          overrides = {
-              "socialLogin.google.include": "true",
-              "socialLogin.facebook.include": "false",
-          }
-          lines = [ln for ln in text.splitlines() if not any(ln.startswith(f"{k}=") for k in overrides)]
-          for k, v in overrides.items():
-              lines.append(f"{k}={v}")
-          props_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
-          PY
 
       - name: Apply custom Tupir Hisab icon and splash screen
         run: python3 scripts/apply-android-branding.py android/app/src/main/res

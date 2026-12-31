@@ -366,8 +366,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return 'অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।';
       case 'auth/operation-not-allowed':
         return 'ইমেইল লগইন চালু নেই। নিচের Google বাটন দিয়ে লগইন করুন।';
-      case 'auth/unauthorized-domain':
-        return 'এই ডোমেইনটি Firebase Authorized Domains-এ যুক্ত নেই।';
+      case 'auth/unauthorized-domain': {
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
+        return host
+          ? `এই ডোমেইনটি (${host}) Firebase Authorized Domains-এ যুক্ত নেই।`
+          : 'এই ডোমেইনটি Firebase Authorized Domains-এ যুক্ত নেই।';
+      }
       case 'auth/popup-blocked':
         return 'ব্রাউজার পপআপ ব্লক করেছে। পপআপ অনুমতি দিন অথবা Chrome ব্রাউজার থেকে চেষ্টা করুন।';
       case 'auth/operation-not-supported-in-this-environment':
