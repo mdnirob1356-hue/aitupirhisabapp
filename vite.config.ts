@@ -15,8 +15,8 @@ export default defineConfig(() => {
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
         manifest: {
           id: '/',
-          name: 'টুপির হিসাব — কর্মী ও প্রোডাক্ট কোড হিসাব',
-          short_name: 'টুপির হিসাব',
+          name: 'Tupir Hisab',
+          short_name: 'Tupir Hisab',
           description: 'কর্মী ও প্রোডাক্ট কোড ভিত্তিক টুপির স্টক, দৈনিক এন্ট্রি, টাকা লেনদেন ও হিস্ট্রি হিসাব অ্যাপ।',
           theme_color: '#1D68F6',
           background_color: '#EDF3FC',

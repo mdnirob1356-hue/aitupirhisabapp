@@ -105,8 +105,8 @@ export function Settings() {
   const handleExportStaff = () => {
     downloadCsv(
       `tupir-hisab-staff-${today}.csv`,
-      ['নাম', 'ঠিকানা', 'অবস্থা', 'অক্ষাংশ', 'দ্রাঘিমাংশ'],
-      staff.map((s) => [s.name, s.address, s.active ? 'সক্রিয়' : 'বিরতি', s.lat, s.lng]),
+      ['নাম', 'মোবাইল নাম্বার', 'ঠিকানা', 'অবস্থা', 'অক্ষাংশ', 'দ্রাঘিমাংশ'],
+      staff.map((s) => [s.name, s.phone ?? '', s.address, s.active ? 'সক্রিয়' : 'বিরতি', s.lat, s.lng]),
     );
     showNotice('কর্মী তালিকার CSV ফাইল ডাউনলোড হয়েছে');
   };

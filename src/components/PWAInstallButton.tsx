@@ -107,23 +107,31 @@ export function PWAInstallButton({ variant = 'compact' }: PWAInstallButtonProps)
       : null;
 
   if (variant === 'menu-item') {
+    const handleMenuInstall = () => {
+      if (isInstallable) {
+        void install().then((outcome) => {
+          if (outcome === 'unavailable') {
+            setShowGuide(true);
+          }
+        });
+      } else {
+        setShowGuide(true);
+      }
+    };
+
     return (
       <>
         <button
           type="button"
-          onClick={() => {
-            if (isInstallable) {
-              void install();
-            } else {
-              setShowGuide(true);
-            }
-          }}
+          onClick={handleMenuInstall}
           className="flex items-center gap-gutter-md px-gutter-md py-2.5 rounded text-left font-label text-[14px] font-semibold text-light-primary hover:bg-light-primary/10 transition-colors whitespace-nowrap shrink-0"
         >
           <span className="material-symbols-outlined text-[20px] shrink-0 text-light-primary" aria-hidden="true">
             install_mobile
           </span>
-          <span className="truncate">অ্যাপ ডাউনলোড / ইনস্টল</span>
+          <span className="truncate">
+            {isInstallable ? 'অ্যাপ ইনস্টল করুন' : 'অ্যাপ ডাউনলোড / ইনস্টল'}
+          </span>
         </button>
         {guideModal}
       </>

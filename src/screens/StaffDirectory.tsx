@@ -16,6 +16,7 @@ export function StaffDirectory() {
     return staffAggregates.filter(
       (s) =>
         s.staff.name.toLowerCase().includes(q) ||
+        (s.staff.phone ?? '').toLowerCase().includes(q) ||
         s.staff.address.toLowerCase().includes(q) ||
         s.byCode.some((c) => c.code.toLowerCase().includes(q)),
     );
@@ -102,6 +103,7 @@ export function StaffDirectory() {
                         </span>
                       </div>
                       <span className="font-label text-[12px] text-light-on-surface-variant tabular-nums">
+                        {item.staff.phone ? `${item.staff.phone} · ` : ''}
                         {toBanglaDigits(item.byCode.length)}টি কোড · দেয়া {formatMoney(item.paidTotal)}
                       </span>
                     </div>

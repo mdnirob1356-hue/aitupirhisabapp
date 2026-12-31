@@ -126,6 +126,7 @@ interface StoreContextValue {
   saveStaff: (input: {
     id?: string;
     name: string;
+    phone: string;
     address: string;
     photoUrl: string;
     active: boolean;
@@ -176,9 +177,22 @@ function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, Number.isFinite(val) ? val : min));
 }
 
+const PHOTO_DATA_URI_REGEX = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+
 function sanitizePhotoUrl(raw: string): string {
-  const trimmed = raw.trim().slice(0, VALIDATION.MAX_PHOTO_URL_LEN);
-  return trimmed.startsWith('https://') ? trimmed : '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('https://')) {
+    return trimmed.slice(0, VALIDATION.MAX_PHOTO_URL_LEN);
+  }
+  if (trimmed.length <= VALIDATION.MAX_PHOTO_DATA_LEN && PHOTO_DATA_URI_REGEX.test(trimmed)) {
+    return trimmed;
+  }
+  return '';
+}
+
+function sanitizePhone(raw: string): string {
+  return raw.replace(/[^0-9+\-\s()]/g, '').trim().slice(0, VALIDATION.MAX_PHONE_LEN);
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
@@ -656,6 +670,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async (input: {
       id?: string;
       name: string;
+      phone: string;
       address: string;
       photoUrl: string;
       active: boolean;
@@ -663,6 +678,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const name = input.name.trim().slice(0, VALIDATION.MAX_NAME_LEN);
       if (!name) return;
       const initials = getInitials(name).slice(0, VALIDATION.MAX_INITIALS_LEN);
+      const phone = sanitizePhone(input.phone);
       const address = input.address.trim().slice(0, VALIDATION.MAX_ADDRESS_LEN);
       const photoUrl = sanitizePhotoUrl(input.photoUrl);
       const active = Boolean(input.active);
@@ -680,6 +696,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           updateDoc(doc(db, path), {
             name,
             initials,
+            phone,
             photoUrl,
             address,
             active,
@@ -695,6 +712,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             ownerId: uid,
             name,
             initials,
+            phone,
             photoUrl,
             address,
             lat: '23.8103',

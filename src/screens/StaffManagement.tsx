@@ -1,18 +1,66 @@
-import { useMemo, useState, type MouseEvent } from 'react';
+import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { LocationPickerMap } from '../components/LocationPickerMap';
 import { getInitials, toBanglaDigits } from '../constants/assets';
 import { useStore } from '../context/StoreContext';
-import type { StaffMember } from '../types';
+import { VALIDATION, type StaffMember } from '../types';
+
+function compressImageToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('ছবিটি পড়া যায়নি।'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('সঠিক ছবির ফাইল নির্বাচন করুন।'));
+      img.onload = () => {
+        const sizeCandidates = [
+          { size: 160, quality: 0.72 },
+          { size: 128, quality: 0.62 },
+          { size: 96, quality: 0.55 },
+        ];
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+
+        for (const { size, quality } of sizeCandidates) {
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error('ছবি প্রসেস করা যায়নি।'));
+            return;
+          }
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(0, 0, size, size);
+          ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+          const dataUrl = canvas.toDataURL('image/jpeg', quality);
+          if (dataUrl.length <= VALIDATION.MAX_PHOTO_DATA_LEN) {
+            resolve(dataUrl);
+            return;
+          }
+        }
+        reject(new Error('ছবিটি অনেক বড়। অন্য একটি ছোট ছবি নির্বাচন করুন।'));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
 
 export function StaffManagement() {
   const { staff, saveStaff, saveStaffPin, deleteStaff } = useStore();
   const [search, setSearch] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [editOpen, setEditOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [nameInput, setNameInput] = useState('');
+  const [phoneInput, setPhoneInput] = useState('');
   const [addressInput, setAddressInput] = useState('');
   const [photoInput, setPhotoInput] = useState('');
+  const [photoLoading, setPhotoLoading] = useState(false);
+  const [photoError, setPhotoError] = useState('');
   const [activeInput, setActiveInput] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -28,15 +76,20 @@ export function StaffManagement() {
     const q = search.trim().toLowerCase();
     if (!q) return staff;
     return staff.filter(
-      (s) => s.name.toLowerCase().includes(q) || s.address.toLowerCase().includes(q),
+      (s) =>
+        s.name.toLowerCase().includes(q) ||
+        (s.phone ?? '').toLowerCase().includes(q) ||
+        s.address.toLowerCase().includes(q),
     );
   }, [staff, search]);
 
   const openNewModal = () => {
     setEditingId(null);
     setNameInput('');
+    setPhoneInput('');
     setAddressInput('');
     setPhotoInput('');
+    setPhotoError('');
     setActiveInput(true);
     setEditOpen(true);
   };
@@ -44,19 +97,42 @@ export function StaffManagement() {
   const openEditModal = (emp: StaffMember) => {
     setEditingId(emp.id);
     setNameInput(emp.name);
+    setPhoneInput(emp.phone ?? '');
     setAddressInput(emp.address);
     setPhotoInput(emp.photoUrl);
+    setPhotoError('');
     setActiveInput(emp.active);
     setEditOpen(true);
   };
 
+  const handlePickPhoto = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setPhotoError('শুধুমাত্র ছবির ফাইল নির্বাচন করুন।');
+      return;
+    }
+    setPhotoError('');
+    setPhotoLoading(true);
+    try {
+      const compressed = await compressImageToDataUrl(file);
+      setPhotoInput(compressed);
+    } catch (err) {
+      setPhotoError(err instanceof Error ? err.message : 'ছবি নেওয়া যায়নি।');
+    } finally {
+      setPhotoLoading(false);
+    }
+  };
+
   const handleSaveStaff = async () => {
-    if (saving || !nameInput.trim()) return;
+    if (saving || photoLoading || !nameInput.trim()) return;
     setSaving(true);
     try {
       await saveStaff({
         id: editingId ?? undefined,
         name: nameInput,
+        phone: phoneInput,
         address: addressInput,
         photoUrl: photoInput,
         active: activeInput,
@@ -76,14 +152,12 @@ export function StaffManagement() {
     setLng(emp.lng);
   };
 
-  const placePin = (e: MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const xPct = Math.max(6, Math.min(94, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
-    const yPct = Math.max(12, Math.min(94, Math.round(((e.clientY - rect.top) / rect.height) * 100)));
-    setPinX(xPct);
-    setPinY(yPct);
-    setLat((23.7 + (100 - yPct) * 0.002).toFixed(4));
-    setLng((90.35 + xPct * 0.0012).toFixed(4));
+  const handleMapChange = (coords: { lat: number; lng: number; address?: string }) => {
+    setLat(coords.lat.toFixed(6));
+    setLng(coords.lng.toFixed(6));
+    if (coords.address) {
+      setMapAddress(coords.address);
+    }
   };
 
   const handleSavePin = async () => {
@@ -105,7 +179,7 @@ export function StaffManagement() {
             সব কর্মীর তালিকা
           </h2>
           <span className="font-label text-[12px] font-medium text-light-on-surface-variant">
-            ছবি, নাম, ঠিকানা ও ম্যাপ পিন এডিট করুন
+            ছবি, নাম, মোবাইল নাম্বার, ঠিকানা ও ম্যাপ পিন এডিট করুন
           </span>
         </div>
         <div className="flex items-center gap-gutter-sm shrink-0">
@@ -131,7 +205,7 @@ export function StaffManagement() {
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="কর্মীর নাম বা ঠিকানা খুঁজুন..."
+          placeholder="কর্মীর নাম, নাম্বার বা ঠিকানা খুঁজুন..."
           className="w-full h-11 pl-10 pr-gutter-md rounded bg-light-surface-container-lowest border border-light-outline-variant text-light-on-surface font-body text-[14px] placeholder:text-light-outline focus:border-light-primary outline-none"
         />
       </label>
@@ -173,6 +247,17 @@ export function StaffManagement() {
                         {emp.active ? 'সক্রিয়' : 'বিরতি'}
                       </span>
                     </div>
+                    {emp.phone && (
+                      <a
+                        href={`tel:${emp.phone}`}
+                        className="inline-flex items-center gap-gutter-xs font-code text-[12px] font-semibold text-light-primary hover:underline w-fit"
+                      >
+                        <span className="material-symbols-outlined text-[15px] shrink-0" aria-hidden="true">
+                          call
+                        </span>
+                        <span className="tabular-nums">{emp.phone}</span>
+                      </a>
+                    )}
                     <div className="flex items-center gap-gutter-xs min-w-0">
                       <span className="material-symbols-outlined text-[15px] text-light-primary shrink-0" aria-hidden="true">
                         location_on
@@ -184,18 +269,31 @@ export function StaffManagement() {
               </div>
 
               <div className="flex items-center justify-between gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
-                <button
-                  type="button"
-                  onClick={() => openMapModal(emp)}
-                  className="inline-flex items-center gap-gutter-xs px-gutter-sm py-1.5 rounded-tag bg-light-surface-container-low hover:bg-light-surface-container border border-light-outline-variant text-light-primary transition-colors min-w-0"
-                >
-                  <span className="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">
-                    {emp.pinned ? 'pin_drop' : 'add_location_alt'}
-                  </span>
-                  <span className="font-code text-[12px] font-semibold tabular-nums truncate">
-                    {emp.pinned ? `${emp.lat}°N, ${emp.lng}°E` : 'ম্যাপ পিন'}
-                  </span>
-                </button>
+                <div className="flex items-center gap-gutter-xs min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => openMapModal(emp)}
+                    className="inline-flex items-center gap-gutter-xs px-gutter-sm py-1.5 rounded-tag bg-light-surface-container-low hover:bg-light-surface-container border border-light-outline-variant text-light-primary transition-colors min-w-0"
+                  >
+                    <span className="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true">
+                      {emp.pinned ? 'pin_drop' : 'add_location_alt'}
+                    </span>
+                    <span className="font-code text-[12px] font-semibold tabular-nums truncate">
+                      {emp.pinned ? `${emp.lat}°N, ${emp.lng}°E` : 'ম্যাপ পিন'}
+                    </span>
+                  </button>
+                  {emp.phone && (
+                    <a
+                      href={`tel:${emp.phone.replace(/[^0-9+]/g, '')}`}
+                      aria-label={`${emp.name}-কে কল করুন`}
+                      className="inline-flex items-center justify-center w-8 h-8 rounded-tag bg-light-primary/10 hover:bg-light-primary/20 border border-light-primary/25 text-light-primary transition-colors shrink-0"
+                    >
+                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                        call
+                      </span>
+                    </a>
+                  )}
+                </div>
                 <div className="flex items-center gap-gutter-xs shrink-0">
                   {confirmDeleteId === emp.id ? (
                     <>
@@ -270,23 +368,61 @@ export function StaffManagement() {
               </button>
             </div>
             <div className="flex items-center gap-gutter-md">
-              <div className="w-14 h-14 rounded bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0 overflow-hidden border border-light-outline-variant">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={(e) => void handlePickPhoto(e)}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                aria-label="গ্যালারি থেকে ছবি নির্বাচন করুন"
+                className="relative w-16 h-16 rounded-lg bg-light-primary-container text-light-on-primary-container flex items-center justify-center shrink-0 overflow-hidden border border-light-outline-variant hover:border-light-primary transition-colors"
+              >
                 {photoInput ? (
                   <img src={photoInput} alt="কর্মীর ছবি" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                 ) : (
-                  <span className="font-title text-[16px] font-semibold">{getInitials(nameInput)}</span>
+                  <span className="font-title text-[18px] font-semibold">{getInitials(nameInput)}</span>
+                )}
+                <span className="absolute bottom-0 right-0 w-6 h-6 rounded-tl-md bg-light-primary text-light-on-primary flex items-center justify-center">
+                  <span className="material-symbols-outlined text-[14px]" aria-hidden="true">photo_camera</span>
+                </span>
+              </button>
+              <div className="flex-1 flex flex-col gap-1.5 min-w-0">
+                <span className="font-label text-[12px] font-medium text-light-on-surface-variant">
+                  কর্মীর ছবি (ঐচ্ছিক)
+                </span>
+                <div className="flex items-center gap-gutter-xs flex-wrap">
+                  <button
+                    type="button"
+                    disabled={photoLoading}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="inline-flex items-center gap-gutter-xs h-9 px-gutter-md rounded border border-light-outline-variant bg-light-surface-container-low hover:bg-light-surface-container text-light-primary font-label text-[12px] font-semibold transition-colors disabled:opacity-60"
+                  >
+                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                      photo_library
+                    </span>
+                    <span>{photoLoading ? 'নেওয়া হচ্ছে...' : 'গ্যালারি থেকে ছবি'}</span>
+                  </button>
+                  {photoInput && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPhotoInput('');
+                        setPhotoError('');
+                      }}
+                      className="inline-flex items-center justify-center h-9 px-gutter-sm rounded bg-light-error-container text-light-on-error-container font-label text-[12px] font-semibold hover:opacity-90"
+                    >
+                      সরান
+                    </button>
+                  )}
+                </div>
+                {photoError && (
+                  <span className="font-label text-[11px] text-light-error">{photoError}</span>
                 )}
               </div>
-              <label className="flex-1 flex flex-col gap-1">
-                <span className="font-label text-[12px] font-medium text-light-on-surface-variant">ছবির লিংক (ঐচ্ছিক HTTPS URL)</span>
-                <input
-                  type="url"
-                  value={photoInput}
-                  onChange={(e) => setPhotoInput(e.target.value)}
-                  placeholder="ঐচ্ছিক ছবির লিংক"
-                  className="w-full h-10 px-gutter-sm rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-body text-[13px] focus:border-light-primary outline-none"
-                />
-              </label>
             </div>
             <label className="flex flex-col gap-gutter-xs">
               <span className="font-label text-[12px] font-medium text-light-on-surface-variant">কর্মীর নাম</span>
@@ -297,6 +433,18 @@ export function StaffManagement() {
                 onChange={(e) => setNameInput(e.target.value)}
                 placeholder="কর্মীর নাম লিখুন..."
                 className="w-full h-11 px-gutter-md rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-body text-[14px] focus:border-light-primary outline-none"
+              />
+            </label>
+            <label className="flex flex-col gap-gutter-xs">
+              <span className="font-label text-[12px] font-medium text-light-on-surface-variant">মোবাইল নাম্বার (ঐচ্ছিক)</span>
+              <input
+                type="tel"
+                inputMode="tel"
+                maxLength={VALIDATION.MAX_PHONE_LEN}
+                value={phoneInput}
+                onChange={(e) => setPhoneInput(e.target.value.replace(/[^0-9+\-\s()]/g, ''))}
+                placeholder="01XXXXXXXXX"
+                className="w-full h-11 px-gutter-md rounded bg-light-surface-container-low border border-light-outline-variant text-light-on-surface font-code text-[14px] tabular-nums focus:border-light-primary outline-none"
               />
             </label>
             <label className="flex flex-col gap-gutter-xs">
@@ -342,7 +490,7 @@ export function StaffManagement() {
                 </button>
                 <button
                   type="button"
-                  disabled={saving || !nameInput.trim()}
+                  disabled={saving || photoLoading || !nameInput.trim()}
                   onClick={() => void handleSaveStaff()}
                   className="px-gutter-lg py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container font-label text-[14px] font-semibold disabled:opacity-60"
                 >
@@ -368,21 +516,44 @@ export function StaffManagement() {
           >
             <div className="w-full max-w-md rounded-lg bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg flex flex-col gap-gutter-md shadow-xl">
             <div className="flex items-center justify-between gap-gutter-sm">
-              <div className="flex flex-col">
+              <div className="flex flex-col min-w-0">
                 <h3 id="map-modal-title" className="font-title text-[16px] font-semibold text-light-on-surface">
                   লোকেশন সেট করুন
                 </h3>
-                <span className="font-label text-[12px] text-light-on-surface-variant">{mapEmp.name}</span>
+                <span className="font-label text-[12px] text-light-on-surface-variant truncate">{mapEmp.name}</span>
               </div>
-              <button
-                type="button"
-                onClick={() => setMapEmp(null)}
-                aria-label="বন্ধ করুন"
-                className="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface"
-              >
-                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
-              </button>
+              <div className="flex items-center gap-gutter-xs shrink-0">
+                {mapEmp.phone && (
+                  <a
+                    href={`tel:${mapEmp.phone.replace(/[^0-9+]/g, '')}`}
+                    aria-label={`${mapEmp.name}-কে কল করুন`}
+                    className="inline-flex items-center justify-center w-9 h-9 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors"
+                  >
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">call</span>
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setMapEmp(null)}
+                  aria-label="বন্ধ করুন"
+                  className="inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant bg-light-surface-container-lowest text-light-on-surface"
+                >
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+                </button>
+              </div>
             </div>
+            {mapEmp.phone && (
+              <a
+                href={`tel:${mapEmp.phone.replace(/[^0-9+]/g, '')}`}
+                className="flex items-center justify-between gap-gutter-sm px-gutter-md py-2.5 rounded border border-light-primary/25 bg-light-primary/10 hover:bg-light-primary/15 text-light-primary transition-colors"
+              >
+                <span className="inline-flex items-center gap-gutter-xs font-code text-[13px] font-semibold tabular-nums">
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">call</span>
+                  <span>{mapEmp.phone}</span>
+                </span>
+                <span className="font-label text-[12px] font-semibold">কল করুন</span>
+              </a>
+            )}
             <label className="flex flex-col gap-gutter-xs">
               <span className="font-label text-[12px] font-medium text-light-on-surface-variant">ঠিকানা (Address)</span>
               <input
@@ -394,39 +565,17 @@ export function StaffManagement() {
               />
             </label>
             <div className="flex flex-col gap-gutter-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-label text-[12px] font-medium text-light-on-surface-variant">ম্যাপে ট্যাপ করে পিন বসান</span>
+              <div className="flex items-center justify-between gap-gutter-xs">
+                <span className="font-label text-[12px] font-medium text-light-on-surface-variant">লাইভ ম্যাপে লোকেশন</span>
                 <span className="font-code text-[12px] font-semibold tabular-nums text-light-primary">
                   {lat}° N, {lng}° E
                 </span>
               </div>
-              <div
-                onClick={placePin}
-                className="relative w-full h-48 rounded border border-light-outline-variant bg-light-surface-container-low overflow-hidden cursor-crosshair select-none"
-              >
-                <svg className="w-full h-full" viewBox="0 0 360 192" preserveAspectRatio="none" aria-hidden="true">
-                  <rect x="0" y="0" width="360" height="192" fill="#EEF1F0" />
-                  <rect x="16" y="16" width="84" height="52" rx="4" fill="#E0E3E1" />
-                  <rect x="120" y="16" width="110" height="52" rx="4" fill="#E0E3E1" />
-                  <rect x="250" y="16" width="94" height="52" rx="4" fill="#E0E3E1" />
-                  <rect x="16" y="88" width="84" height="84" rx="4" fill="#E0E3E1" />
-                  <rect x="120" y="88" width="110" height="40" rx="4" fill="#D9E5E2" />
-                  <rect x="120" y="140" width="110" height="32" rx="4" fill="#E0E3E1" />
-                  <rect x="250" y="88" width="94" height="84" rx="4" fill="#E0E3E1" />
-                  <line x1="0" y1="78" x2="360" y2="78" stroke="#FFFFFF" strokeWidth="8" />
-                  <line x1="110" y1="0" x2="110" y2="192" stroke="#FFFFFF" strokeWidth="8" />
-                  <line x1="240" y1="0" x2="240" y2="192" stroke="#FFFFFF" strokeWidth="6" />
-                  <line x1="0" y1="134" x2="240" y2="134" stroke="#FFFFFF" strokeWidth="5" />
-                </svg>
-                <div
-                  style={{ left: `${pinX}%`, top: `${pinY}%`, transform: 'translate(-50%, -100%)' }}
-                  className="absolute pointer-events-none flex flex-col items-center"
-                >
-                  <span className="material-symbols-outlined text-[32px] text-accent material-symbols-filled" aria-hidden="true">
-                    location_on
-                  </span>
-                </div>
-              </div>
+              <LocationPickerMap
+                lat={Number.parseFloat(lat) || 23.8103}
+                lng={Number.parseFloat(lng) || 90.4125}
+                onChange={handleMapChange}
+              />
             </div>
             <div className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
               <button

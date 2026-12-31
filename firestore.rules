@@ -49,7 +49,15 @@ service cloud.firestore {
     }
 
     function isValidPhotoUrl(url) {
-      return url is string && url.size() <= 500 && (url.size() == 0 || url.matches('^https://.*'));
+      return url is string && (
+        url.size() == 0
+        || (url.size() <= 500 && url.matches('^https://.*'))
+        || (url.size() <= 35000 && url.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$'))
+      );
+    }
+
+    function isValidPhone(phone) {
+      return phone is string && phone.size() <= 24 && phone.matches('^[0-9+\\-\\s()]*$');
     }
 
     // ─── Entity Validation Blueprints ────────────────────────────────────────
@@ -60,13 +68,14 @@ service cloud.firestore {
           'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'ownerId', 'name', 'initials', 'photoUrl', 'address',
+          'ownerId', 'name', 'initials', 'phone', 'photoUrl', 'address',
           'lat', 'lng', 'pinX', 'pinY', 'pinned', 'active',
           'createdAt', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
         && data.initials is string && data.initials.size() >= 1 && data.initials.size() <= 8
+        && (!('phone' in data) || isValidPhone(data.phone))
         && isValidPhotoUrl(data.photoUrl)
         && data.address is string && data.address.size() <= 200
         && data.lat is string && data.lat.size() <= 20
@@ -174,7 +183,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && (
-            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'initials', 'photoUrl', 'address', 'active', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'initials', 'phone', 'photoUrl', 'address', 'active', 'updatedAt'])
             || incoming().diff(existing()).affectedKeys().hasOnly(['address', 'lat', 'lng', 'pinX', 'pinY', 'pinned', 'updatedAt'])
           );
 

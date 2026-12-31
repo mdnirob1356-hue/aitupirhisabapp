@@ -24,10 +24,16 @@
           "maxLength": 8,
           "description": "Short initials for avatar display."
         },
+        "phone": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^[0-9+\\-\\s()]*$",
+          "description": "Optional staff mobile/phone number (PII, owner-only read)."
+        },
         "photoUrl": {
           "type": "string",
-          "maxLength": 500,
-          "description": "Optional HTTPS avatar image URL."
+          "maxLength": 35000,
+          "description": "Optional HTTPS avatar URL or compressed JPEG/PNG/WebP data URI from gallery."
         },
         "address": {
           "type": "string",

@@ -7,7 +7,7 @@ without external native dependencies.
 
 from __future__ import annotations
 
-import os
+import re
 import struct
 import sys
 import zlib
@@ -227,6 +227,17 @@ def write_adaptive_xml(res_dir: Path) -> None:
         default_fg.unlink()
 
 
+def write_app_name(res_dir: Path, app_name: str = "Tupir Hisab") -> None:
+    strings_path = res_dir / "values" / "strings.xml"
+    if not strings_path.exists():
+        return
+    text = strings_path.read_text(encoding="utf-8")
+    for key in ("app_name", "title_activity_main"):
+        pattern = rf'(<string\s+name="{key}">)(.*?)(</string>)'
+        text = re.sub(pattern, rf"\g<1>{app_name}\g<3>", text)
+    strings_path.write_text(text, encoding="utf-8")
+
+
 def main() -> int:
     if len(sys.argv) < 2:
         print("Usage: apply-android-branding.py <android/app/src/main/res>", file=sys.stderr)
@@ -260,6 +271,7 @@ def main() -> int:
         write_png_rgba(out_dir / "ic_launcher_foreground.png", fg_size, fg_size, fg)
 
     write_adaptive_xml(res_dir)
+    write_app_name(res_dir, "Tupir Hisab")
 
     # Generate clean light icy-blue splash screens with centered Tupir Hisab logo
     splash_targets = [

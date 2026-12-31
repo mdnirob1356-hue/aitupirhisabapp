@@ -18,6 +18,7 @@ export interface StaffMember {
   ownerId: string;
   name: string;
   initials: string;
+  phone?: string;
   photoUrl: string;
   address: string;
   lat: string;
@@ -77,7 +78,9 @@ export interface PaymentEntry {
 export const VALIDATION = {
   MAX_NAME_LEN: 80,
   MAX_INITIALS_LEN: 8,
+  MAX_PHONE_LEN: 24,
   MAX_PHOTO_URL_LEN: 500,
+  MAX_PHOTO_DATA_LEN: 35000,
   MAX_ADDRESS_LEN: 200,
   MAX_COORD_LEN: 20,
   MAX_CODE_LEN: 32,
@@ -86,6 +89,7 @@ export const VALIDATION = {
   MAX_TIME_LABEL_LEN: 24,
   MAX_QTY: 99999,
   MAX_AMOUNT: 10000000,
+  PHONE_REGEX: /^[0-9+\-\s()]*$/,
   CODE_REGEX: /^[A-Z0-9_\-]+$/,
   DATE_REGEX: /^\d{4}-\d{2}-\d{2}$/,
   ID_REGEX: /^[a-zA-Z0-9_\-]+$/,

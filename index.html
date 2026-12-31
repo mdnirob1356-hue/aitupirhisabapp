@@ -19,7 +19,7 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="টুপির হিসাব" />
+    <meta name="apple-mobile-web-app-title" content="Tupir Hisab" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="alternate icon" href="/favicon.ico" />
@@ -32,6 +32,18 @@
             if (meta) meta.setAttribute('content', '#0B1120');
           }
         } catch (e) {}
+        window.__pwaDeferredPrompt = null;
+        window.__pwaInstalled = false;
+        window.addEventListener('beforeinstallprompt', function (e) {
+          e.preventDefault();
+          window.__pwaDeferredPrompt = e;
+          window.dispatchEvent(new CustomEvent('pwa-install-available'));
+        });
+        window.addEventListener('appinstalled', function () {
+          window.__pwaInstalled = true;
+          window.__pwaDeferredPrompt = null;
+          window.dispatchEvent(new CustomEvent('pwa-install-done'));
+        });
       })();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
