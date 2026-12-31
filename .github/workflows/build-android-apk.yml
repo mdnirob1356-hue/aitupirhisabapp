@@ -50,15 +50,89 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Apply custom Tupir Hisab icon and splash screen
+        run: python3 scripts/apply-android-branding.py android/app/src/main/res
+
       - name: Build Debug APK with Gradle
         working-directory: android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: Upload APK artifact
+      - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: tupir-hisab-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+
+      - name: Check Play Store release signing secrets
+        id: check_signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "### Release Signing (Optional for Play Store)" >> "$GITHUB_STEP_SUMMARY"
+            echo "Signed Release APK/AAB was skipped because signing secrets are not configured yet." >> "$GITHUB_STEP_SUMMARY"
+            echo "To enable Play Store builds, add these 4 repository secrets in GitHub Settings → Secrets and variables → Actions:" >> "$GITHUB_STEP_SUMMARY"
+            echo "- \`ANDROID_KEYSTORE_BASE64\`" >> "$GITHUB_STEP_SUMMARY"
+            echo "- \`ANDROID_KEYSTORE_PASSWORD\`" >> "$GITHUB_STEP_SUMMARY"
+            echo "- \`ANDROID_KEY_ALIAS\`" >> "$GITHUB_STEP_SUMMARY"
+            echo "- \`ANDROID_KEY_PASSWORD\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Configure release signing and build signed APK + AAB
+        if: steps.check_signing.outputs.signed == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 --decode > android/app/release.keystore
+          python3 - <<'PY'
+          from pathlib import Path
+
+          gradle_file = Path("android/app/build.gradle")
+          text = gradle_file.read_text(encoding="utf-8")
+          signing_block = """
+          signingConfigs {
+              release {
+                  storeFile file('release.keystore')
+                  storePassword System.getenv('KEYSTORE_PASS')
+                  keyAlias System.getenv('KEY_ALIAS')
+                  keyPassword System.getenv('KEY_PASS')
+              }
+          }
+          """
+          if "signingConfigs" not in text:
+              text = text.replace("buildTypes {", signing_block + "\n    buildTypes {", 1)
+          text = text.replace(
+              "minifyEnabled true",
+              "signingConfig signingConfigs.release\n            minifyEnabled false",
+              1,
+          )
+          gradle_file.write_text(text, encoding="utf-8")
+          PY
+          cd android
+          ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace
+
+      - name: Remove temporary keystore
+        if: always() && steps.check_signing.outputs.signed == 'true'
+        run: rm -f android/app/release.keystore
+
+      - name: Upload Signed Release APK & AAB
+        if: steps.check_signing.outputs.signed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tupir-hisab-release-signed
+          path: |
+            android/app/build/outputs/apk/release/app-release.apk
+            android/app/build/outputs/bundle/release/app-release.aab
           retention-days: 30
