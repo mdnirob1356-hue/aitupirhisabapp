@@ -411,13 +411,31 @@ export function AuthFlow() {
           <button
             type="button"
             disabled={authLoading}
-            onClick={() => void signInWithGoogle()}
+            onClick={() => {
+              setFeedback(null);
+              void signInWithGoogle().then((result) => {
+                if (!result.ok && result.message) {
+                  setFeedback({ text: result.message, tone: 'error' });
+                }
+              });
+            }}
             aria-label="Google দিয়ে লগইন করুন"
             className="auth-squircle h-14 px-6 rounded-2xl flex items-center justify-center gap-3 font-label text-[14px] font-semibold hover:scale-[1.02] transition-transform disabled:opacity-60"
           >
             <GoogleIcon />
             <span>Google দিয়ে লগইন</span>
           </button>
+
+          {typeof window !== 'undefined' &&
+            Boolean(
+              (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor
+                ?.isNativePlatform?.() || /; wv\)/i.test(navigator.userAgent),
+            ) && (
+              <p className="auth-subtle-text text-center font-label text-[12px] leading-snug max-w-xs -mt-2">
+                Android অ্যাপে সরাসরি লগইন করতে উপরের <strong>ইমেইল ও পাসওয়ার্ড</strong> ব্যবহার
+                করুন।
+              </p>
+            )}
 
           <button
             type="button"

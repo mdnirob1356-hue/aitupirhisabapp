@@ -43,7 +43,7 @@ function ActiveScreen() {
 }
 
 function AuthGate() {
-  const { user, authReady } = useStore();
+  const { user, authReady, toasts, dismissToast } = useStore();
 
   if (!authReady) {
     return (
@@ -63,7 +63,42 @@ function AuthGate() {
   }
 
   if (!user) {
-    return <AuthFlow />;
+    return (
+      <>
+        <AuthFlow />
+        {toasts.length > 0 && (
+          <div
+            aria-live="polite"
+            className="fixed bottom-6 right-4 left-4 sm:left-auto z-50 flex flex-col gap-gutter-xs items-end pointer-events-none"
+          >
+            {toasts.map((t) => (
+              <div
+                key={t.id}
+                className={`pointer-events-auto max-w-sm w-full sm:w-auto px-gutter-lg py-2.5 rounded-lg border flex items-center justify-between gap-gutter-md font-label text-[13px] font-semibold shadow-lg ${
+                  t.tone === 'error'
+                    ? 'bg-light-error-container text-light-on-error-container border-light-error/30'
+                    : t.tone === 'info'
+                      ? 'bg-light-surface-container-lowest text-light-on-surface border-light-outline-variant'
+                      : 'bg-light-primary text-light-on-primary border-light-primary'
+                }`}
+              >
+                <span>{t.text}</span>
+                <button
+                  type="button"
+                  onClick={() => dismissToast(t.id)}
+                  aria-label="বার্তা বন্ধ করুন"
+                  className="opacity-80 hover:opacity-100 shrink-0"
+                >
+                  <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                    close
+                  </span>
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </>
+    );
   }
 
   return (

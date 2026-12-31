@@ -98,7 +98,7 @@ interface StoreContextValue {
   authReady: boolean;
   authLoading: boolean;
   dataLoading: boolean;
-  signInWithGoogle: () => Promise<void>;
+  signInWithGoogle: () => Promise<{ ok: boolean; message?: string }>;
   signInWithEmail: (email: string, password: string, remember: boolean) => Promise<{ ok: boolean; message?: string }>;
   signUpWithEmail: (email: string, password: string, remember: boolean) => Promise<{ ok: boolean; message?: string }>;
   resetPassword: (email: string) => Promise<{ ok: boolean; message?: string }>;
@@ -361,23 +361,45 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return 'অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।';
       case 'auth/operation-not-allowed':
         return 'ইমেইল লগইন চালু নেই। নিচের Google বাটন দিয়ে লগইন করুন।';
+      case 'auth/unauthorized-domain':
+        return 'এই ডোমেইনটি Firebase Authorized Domains-এ যুক্ত নেই।';
+      case 'auth/popup-blocked':
+        return 'ব্রাউজার পপআপ ব্লক করেছে। পপআপ অনুমতি দিন অথবা Chrome ব্রাউজার থেকে চেষ্টা করুন।';
+      case 'auth/operation-not-supported-in-this-environment':
+        return 'এই ব্রাউজার বা অ্যাপে Google পপআপ সাপোর্ট করে না। ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করুন।';
       case 'auth/network-request-failed':
         return 'ইন্টারনেট সংযোগ পরীক্ষা করুন।';
       default:
-        return 'লগইন করা যায়নি। আবার চেষ্টা করুন।';
+        return code ? `লগইন করা যায়নি (${code})।` : 'লগইন করা যায়নি। আবার চেষ্টা করুন।';
     }
   };
 
-  const signInWithGoogle = useCallback(async () => {
+  const signInWithGoogle = useCallback(async (): Promise<{ ok: boolean; message?: string }> => {
+    const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+    const isEmbeddedAndroid =
+      Boolean(cap?.isNativePlatform?.()) ||
+      (typeof navigator !== 'undefined' && /; wv\)/i.test(navigator.userAgent));
+
+    if (isEmbeddedAndroid) {
+      const msg =
+        'Android অ্যাপে Google পপআপ লগইন কাজ করে না। উপরের ইমেইল ও পাসওয়ার্ড দিয়ে লগইন করুন (অথবা Chrome ব্রাউজারে ওয়েব লিংক ব্যবহার করুন)।';
+      pushToast(msg, 'info');
+      return { ok: false, message: msg };
+    }
+
     setAuthLoading(true);
     try {
       await signInWithPopup(auth, googleProvider);
       pushToast('সফলভাবে লগইন হয়েছে');
+      return { ok: true };
     } catch (error) {
-      const code = (error as { code?: string })?.code;
-      if (code !== 'auth/popup-closed-by-user') {
-        pushToast('লগইন করা যায়নি। আবার চেষ্টা করুন।', 'error');
+      const code = (error as { code?: string })?.code ?? '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return { ok: false };
       }
+      const msg = mapAuthError(error);
+      pushToast(msg, 'error');
+      return { ok: false, message: msg };
     } finally {
       setAuthLoading(false);
     }
