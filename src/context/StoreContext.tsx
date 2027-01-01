@@ -402,7 +402,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         const loginRes = await SocialLogin.login({
           provider: 'google',
           options: {
-            scopes: ['email', 'profile'],
             style: 'standard',
           },
         });

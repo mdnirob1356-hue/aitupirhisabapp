@@ -74,11 +74,32 @@ jobs:
 
       - name: Print Debug APK SHA-1 for Firebase Google Sign-In
         run: |
-          SHA1=$(keytool -printcert -jarfile android/app/build/outputs/apk/debug/app-debug.apk | awk '/SHA1:/ {print $2; exit}')
+          SHA1=""
+          SHA256=""
+          if [ -f "$HOME/.android/debug.keystore" ]; then
+            OUT=$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android -keypass android 2>/dev/null || true)
+            SHA1=$(echo "$OUT" | awk '/SHA1:/ {print $2; exit}')
+            SHA256=$(echo "$OUT" | awk '/SHA256:/ {print $2; exit}')
+          fi
+          if [ -z "$SHA1" ] && [ -n "$ANDROID_HOME" ]; then
+            APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)
+            if [ -n "$APKSIGNER" ]; then
+              RAW_SHA1=$("$APKSIGNER" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk 2>/dev/null | awk '/SHA-1 digest:/ {print toupper($NF); exit}' || true)
+              if [ -n "$RAW_SHA1" ]; then
+                SHA1=$(echo "$RAW_SHA1" | sed 's/../&:/g; s/:$//')
+              fi
+              RAW_SHA256=$("$APKSIGNER" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk 2>/dev/null | awk '/SHA-256 digest:/ {print toupper($NF); exit}' || true)
+              if [ -n "$RAW_SHA256" ]; then
+                SHA256=$(echo "$RAW_SHA256" | sed 's/../&:/g; s/:$//')
+              fi
+            fi
+          fi
           echo "Debug APK SHA-1: $SHA1"
+          echo "Debug APK SHA-256: $SHA256"
           echo "### Google Sign-In Android Setup (Debug APK)" >> "$GITHUB_STEP_SUMMARY"
           echo "- Package name: \`com.tupirhisab.app\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- Debug SHA-1: \`$SHA1\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Debug SHA-256: \`$SHA256\`" >> "$GITHUB_STEP_SUMMARY"
           echo "Add this SHA-1 in Firebase Console -> Project Settings -> Your Android App (\`com.tupirhisab.app\`)." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Check Play Store release signing secrets
@@ -138,6 +159,26 @@ jobs:
           cd android
           ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace
 
+      - name: Print Release APK SHA-1 for Firebase Google Sign-In
+        if: steps.check_signing.outputs.signed == 'true'
+        env:
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          SHA1=""
+          SHA256=""
+          if [ -f "android/app/release.keystore" ]; then
+            OUT=$(keytool -list -v -keystore android/app/release.keystore -alias "$KEY_ALIAS" -storepass "$KEYSTORE_PASS" 2>/dev/null || true)
+            SHA1=$(echo "$OUT" | awk '/SHA1:/ {print $2; exit}')
+            SHA256=$(echo "$OUT" | awk '/SHA256:/ {print $2; exit}')
+          fi
+          echo "Release APK SHA-1: $SHA1"
+          echo "Release APK SHA-256: $SHA256"
+          echo "### Google Sign-In Android Setup (Release APK)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Package name: \`com.tupirhisab.app\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Release SHA-1: \`$SHA1\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Release SHA-256: \`$SHA256\`" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Remove temporary keystore
         if: always() && steps.check_signing.outputs.signed == 'true'
         run: rm -f android/app/release.keystore
@@ -151,12 +192,3 @@ jobs:
             android/app/build/outputs/apk/release/app-release.apk
             android/app/build/outputs/bundle/release/app-release.aab
           retention-days: 30
-
-      - name: Print Release APK SHA-1 for Firebase Google Sign-In
-        if: steps.check_signing.outputs.signed == 'true'
-        run: |
-          SHA1=$(keytool -printcert -jarfile android/app/build/outputs/apk/release/app-release.apk | awk '/SHA1:/ {print $2; exit}')
-          echo "Release APK SHA-1: $SHA1"
-          echo "### Google Sign-In Android Setup (Release APK)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Package name: \`com.tupirhisab.app\`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Release SHA-1: \`$SHA1\`" >> "$GITHUB_STEP_SUMMARY"
